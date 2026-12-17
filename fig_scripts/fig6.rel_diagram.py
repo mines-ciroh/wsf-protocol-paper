@@ -1,6 +1,8 @@
 """Fig 6: reliability diagrams by method/initialization month.
 
-The figure shows reliability curves only. A Brier score is still written to the
+Plotted as deviation from perfect reliability (observed minus forecast exceedance
+frequency at each quantile level, with 95% bootstrap CIs), since all methods sit
+close to the 1:1 line. The figure shows reliability only. A Brier score is still written to the
 headline table (on the f10/f50/f90 levels common to every method; see
 COMMON_LEVELS), but it is NOT shown in the figure: with forecast probability
 fixed at the quantile level it reduces to BS = (1.07 - 0.8*C)/3, where C is the
@@ -20,6 +22,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 from sklearn.calibration import calibration_curve
 from sklearn.isotonic import IsotonicRegression
@@ -200,70 +203,85 @@ def bootstrap_reliability_sklearn(y_true, y_prob, n_bootstrap=1000, n_bins=20):
     return lower, upper
 
 
-# ---- CREATE 2x2 RELIABILITY FIGURE ----
-print("Creating reliability diagrams...")
-fig, axes = plt.subplots(2, 2, figsize=(10, 10), gridspec_kw={"hspace": 0.15, "wspace": 0.1})
+# ---- CREATE 2x2 RELIABILITY-DEVIATION FIGURE ----
+# Every method sits within a few hundredths of the 1:1 line, so a standard
+# reliability diagram (0-1 on both axes) squeezes all the differences into a thin
+# strip. Plot the deviation from perfect reliability instead (observed minus
+# forecast exceedance frequency; 0 = perfectly reliable), with methods dodged
+# side by side at each quantile level and 95% bootstrap CIs as error bars.
+print("Creating reliability-deviation diagrams...")
+np.random.seed(0)  # reproducible bootstrap CIs
+plot_methods = [m for m in plot_order if m in method_names]
+agency_methods = [m for m in plot_methods if not m.startswith("wsf_rodeo")]
+rodeo_methods = [m for m in plot_methods if m.startswith("wsf_rodeo")]
+dodge = dict(zip(plot_methods, np.linspace(-0.075, 0.075, len(plot_methods))))
+DEV_BAND = 0.05  # shaded +/- band, same half-width as the old diagram's 1:1 band
+
+fig, axes = plt.subplots(2, 2, figsize=(10, 9), sharex=True, sharey=True, gridspec_kw={"hspace": 0.18, "wspace": 0.06})
 axes_flat = axes.flatten()
 
 for col_idx, mmdd in enumerate(MMDD_list):
     ax = axes_flat[col_idx]
     mmdd_data = reliability_df[reliability_df["mmdd"] == mmdd]
-    climo_freq = climo_exceedance_freq[mmdd]
+    ax.axhspan(-DEV_BAND, DEV_BAND, color="black", alpha=0.08, lw=0, zorder=0)
+    ax.axhline(0, color="black", ls="--", lw=1.2, alpha=0.6, zorder=1)
+    for boundary in [0.2, 0.4, 0.6, 0.8]:  # separate the quantile-level groups
+        ax.axvline(boundary, color="0.85", lw=0.8, zorder=0)
 
-    ax.plot([0, 1], [0, 1], "k--", linewidth=1.5, alpha=0.5, zorder=1, label="Perfect reliability")
-    ax.axhline(climo_freq, color="black", linestyle=":", linewidth=2, alpha=0.7, zorder=20, label="No resolution")
-    ax.fill_between([0, 1], [-0.05, 0.95], [0.05, 1.05], color="black", alpha=0.1, linewidth=0, zorder=0)
-
-    for method in reversed(plot_order):
-        if method not in method_names:
-            continue
-        style = METHOD_STYLES.get(method, {"color": "gray", "label": method})
+    for method in plot_methods:
         method_data = mmdd_data[mmdd_data["method"] == method]
         if len(method_data) < RELIABILITY_MIN_N:
             continue
-
         y_prob = method_data["forecast_prob"].values
         y_true = method_data["obs_exceeded_threshold"].values
-        prob_pred, prob_true, prob_true_smooth = compute_reliability_curve_sklearn(y_true, y_prob, n_bins=N_BINS, apply_isotonic=False)
+        prob_pred, prob_true, _ = compute_reliability_curve_sklearn(y_true, y_prob, n_bins=N_BINS, apply_isotonic=False)
         lower, upper = bootstrap_reliability_sklearn(y_true, y_prob, N_BOOTSTRAP, n_bins=N_BINS)
-
-        ax.plot(prob_pred, prob_true_smooth, "-o", color=style["color"], linewidth=2.5, markersize=6,
-                label=style["label"], zorder=3)
+        yerr = None
         if lower is not None and upper is not None:
-            ax.fill_between(prob_pred, lower[: len(prob_pred)], upper[: len(prob_pred)], color=style["color"], alpha=0.2, zorder=2)
+            yerr = np.vstack([prob_true - lower[: len(prob_pred)], upper[: len(prob_pred)] - prob_true])
+        ax.errorbar(prob_pred + dodge[method], prob_true - prob_pred, yerr=yerr, fmt="o", ms=6,
+                    color=METHOD_STYLES[method]["color"], mec="black" if method in agency_methods else METHOD_STYLES[method]["color"],
+                    mew=0.6, elinewidth=1.6, capsize=0, zorder=3)
 
     row, col = divmod(col_idx, 2)
     if row == 1:
         ax.set_xlabel("Forecast Exceedance Probability", fontsize=14, fontweight="bold")
-    else:
-        ax.set_xlabel("")
-        ax.set_xticklabels([])
     if col == 0:
-        ax.set_ylabel("Observed Exceedance Frequency", fontsize=14, fontweight="bold")
-    else:
-        ax.set_ylabel("")
-        ax.set_yticklabels([])
-    ax.set_title(f"{hcst_titles[mmdd]}", fontsize=15, fontweight="bold", pad=10)
+        ax.set_ylabel("Observed − Forecast\nExceedance Frequency", fontsize=14, fontweight="bold")
+    ax.set_title(f"{hcst_titles[mmdd]}", fontsize=15, fontweight="bold")
+    ax.set_xticks([0.1, 0.3, 0.5, 0.7, 0.9])
     ax.set_xlim(0, 1)
-    ax.set_ylim(0, 1)
-    ax.set_aspect("equal")
-    ax.grid(True, alpha=0.3, linewidth=0.5)
+    ax.set_ylim(-0.22, 0.22)
+    ax.grid(axis="y", alpha=0.3)
     ax.tick_params(axis="both", labelsize=13)
 
-# Single shared legend outside the 2x2, to the right of the top-right panel.
-# Collected across all panels (CA DWR is absent in January), ordered reference
-# lines first, then methods in the canonical plot order.
-legend_entries = {}
-for ax in axes_flat:
-    for h, l in zip(*ax.get_legend_handles_labels()):
-        legend_entries.setdefault(l, h)
-legend_order = ["Perfect reliability", "No resolution"] + [METHOD_STYLES[m]["label"] for m in plot_order]
-legend_labels = [l for l in legend_order if l in legend_entries]
-legend_handles = [legend_entries[l] for l in legend_labels]
-legend_handles.append(Patch(facecolor="gray", alpha=0.3, edgecolor="none"))
-legend_labels.append("95% bootstrap CI")
-axes_flat[1].legend(legend_handles, legend_labels, loc="upper left", bbox_to_anchor=(1.04, 1.0),
-                    borderaxespad=0, fontsize=12, frameon=True)
+# Shared legend below the 2x2, grouped into columns: agency methods | WSF Rodeo
+# methods | reference elements, each under a bold header. Legend columns fill
+# top-to-bottom, so blank entries pad each group to the same height.
+def _method_handle(m):
+    c = METHOD_STYLES[m]["color"]
+    return Line2D([], [], marker="o", ls="", color=c, mec="black" if m in agency_methods else c, ms=8,
+                  label=METHOD_STYLES[m]["label"])
+
+
+_blank = lambda: Line2D([], [], color="none", label=" ")
+groups = [
+    ("Agency", [_method_handle(m) for m in agency_methods]),
+    ("WSF Rodeo", [_method_handle(m) for m in rodeo_methods]),
+    ("Reference", [Line2D([], [], color="black", ls="--", alpha=0.6, label="Perfect reliability"),
+                   Patch(facecolor="black", alpha=0.08, label=f"±{DEV_BAND:.2f}"),
+                   Line2D([], [], color="0.4", lw=1.6, label="95% bootstrap CI")]),
+]
+n_rows = 1 + max(len(h) for _, h in groups)
+legend_handles, header_idx = [], []
+for title, hs in groups:
+    header_idx.append(len(legend_handles))
+    legend_handles.append(Line2D([], [], color="none", label=title))
+    legend_handles += hs + [_blank() for _ in range(n_rows - 1 - len(hs))]
+leg = fig.legend(handles=legend_handles, loc="upper center", bbox_to_anchor=(0.5, 0.03), ncol=len(groups),
+                 fontsize=12.5, frameon=True, columnspacing=2.0)
+for i in header_idx:
+    leg.get_texts()[i].set_fontweight("bold")
 
 plt.savefig(out_fig, dpi=300, bbox_inches="tight")
 print(f"Saved: {out_fig}")

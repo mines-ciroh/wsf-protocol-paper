@@ -91,8 +91,8 @@ for i, mmdd in enumerate(MMDD_list):
     xtick_positions.append(base_pos + (len(methods_plot) - 1) * width / 2)
 
 # ---- PLOT ----
-fig = plt.figure(figsize=(12, 12), constrained_layout=True)
-gs = fig.add_gridspec(3, 1, height_ratios=[1, 1, 0.4], hspace=0.1)
+fig = plt.figure(figsize=(10.5, 12.5), constrained_layout=True)
+gs = fig.add_gridspec(4, 1, height_ratios=[1, 1, 0.4, 0.17], hspace=0.1)
 ax1 = fig.add_subplot(gs[0])
 ax2 = fig.add_subplot(gs[1], sharex=ax1)
 ax3 = fig.add_subplot(gs[2], sharex=ax1)
@@ -122,7 +122,12 @@ legend_elements = [
     Patch(facecolor="gray", edgecolor="none", alpha=0.60, label="Climatology IQR"),
     Patch(facecolor="gray", edgecolor="none", alpha=0.35, label="Climatology IQR × 1.5"),
 ]
-ax1.legend(handles=legend_elements, loc="upper left", bbox_to_anchor=(1.01, 1.0), borderaxespad=0, ncol=1, fontsize=13, frameon=True)
+# Shared legend in its own row below the panels (not beside them) so the panels
+# can use the full page width; the row keeps it clear of panel C's x-label.
+ax_leg = fig.add_subplot(gs[3])
+ax_leg.axis("off")
+ax_leg.legend(handles=legend_elements, loc="lower center", ncol=4, fontsize=14, frameon=True,
+           handlelength=1.6, columnspacing=1.4)
 
 # ----- MIDDLE PANEL: CRPSS -----
 bps2 = ax2.boxplot(

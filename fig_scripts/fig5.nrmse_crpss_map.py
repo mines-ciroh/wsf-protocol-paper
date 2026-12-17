@@ -63,9 +63,9 @@ sites_with_rfc = gpd.sjoin(sites_gdf, rfc_basins_reproj, how="left", predicate="
 climo_nrmse_lookup = climo_df.set_index("site")["climo_nrmse"].to_dict()
 
 # ---- PLOT MAPS: 2 rows x 2 columns ----
-fig = plt.figure(figsize=(16.2, 14))
+fig = plt.figure(figsize=(13, 15))
 axes = [fig.add_subplot(2, 2, i + 1, projection=ccrs.PlateCarree()) for i in range(4)]
-plt.subplots_adjust(left=0.05, right=0.79, top=0.95, bottom=0.02, wspace=0.03, hspace=0.06)
+plt.subplots_adjust(left=0.06, right=0.99, top=0.96, bottom=0.17, wspace=0.03, hspace=0.04)
 
 init_dates = [("0101", "January 1 Forecasts"), ("0401", "April 1 Forecasts")]
 size_min, size_max = 10, 1500
@@ -147,14 +147,23 @@ method_handles = [Patch(facecolor=method_colors[m], edgecolor="k", label=method_
 example_ss = [0.0, 0.4, 0.8]
 example_sizes_ss = [size_min + (ss - ss_vmin) / (ss_vmax - ss_vmin) * (size_max - size_min) for ss in example_ss]
 dot_handles_ss = [
-    Line2D([0], [0], marker="o", color="w", label=f"Skill Score {s:.1f}", markerfacecolor="gray", markeredgecolor="k",
+    Line2D([0], [0], marker="o", color="w", label=f"{s:.1f}", markerfacecolor="gray", markeredgecolor="k",
            markersize=np.sqrt(sz), alpha=0.65, lw=0)
     for s, sz in zip(example_ss, example_sizes_ss)
 ]
 
-leg1 = axes[1].legend(handles=method_handles, title="Top-Ranked Method", loc="upper left", bbox_to_anchor=(1.02, 1.01), fontsize=14, title_fontsize=15, frameon=True)
-axes[1].legend(handles=dot_handles_ss, title="Dot Size\n(Skill vs. Climatology)", loc="upper left", bbox_to_anchor=(1.02, 0.47), fontsize=13, title_fontsize=14, labelspacing=1.6)
-axes[1].add_artist(leg1)
+# Both legends sit below the maps (not beside them) so the maps can use the
+# full page width in the manuscript.
+# Side by side, aligned to the outer edges of the map panels (whose drawn
+# extent is set by the map projection's fixed aspect, so read it after a draw).
+fig.canvas.draw()
+pos_l, pos_r = axes[2].get_position(), axes[3].get_position()
+leg_top = pos_l.y0 - 0.012
+fig.legend(handles=method_handles, title="Top-Ranked Method", loc="upper left", bbox_to_anchor=(pos_l.x0, leg_top),
+           borderaxespad=0, ncol=3, fontsize=15, title_fontsize=16, frameon=True, columnspacing=1.6, labelspacing=0.8)
+fig.legend(handles=dot_handles_ss, title="Dot Size (Skill Score)", loc="upper right", bbox_to_anchor=(pos_r.x1, leg_top),
+           borderaxespad=0, ncol=3, fontsize=15, title_fontsize=16, frameon=True, handletextpad=0.6, handleheight=2.6,
+           columnspacing=1.0)
 
 fig_path = OUT_DIR / "fig5.nrmse_crpss_map.png"
 plt.savefig(fig_path, dpi=300, bbox_inches="tight")

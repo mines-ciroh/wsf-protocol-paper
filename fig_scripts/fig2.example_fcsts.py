@@ -199,8 +199,9 @@ for YEAR_INT in YEAR_LIST:
     )
 
     # === Figure ===
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 5))
-    fig.subplots_adjust(right=0.78)
+    # Shared legend sits below both panels (not beside them) so the panels can
+    # use the full page width in the manuscript.
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 5))
 
     ax1.fill_between(df.index, q10_rfc, q90_rfc, color="red", alpha=0.15)
     ax1.plot(df.index, q50_rfc, color="red", linewidth=2)
@@ -278,7 +279,6 @@ for YEAR_INT in YEAR_LIST:
         Line2D([0], [0], color="orange", linewidth=2, label="NRCS Median"),
         Patch(facecolor="orange", alpha=0.3, label="NRCS 10-90%"),
     ]
-    fig.legend(handles=legend_handles, loc="center left", bbox_to_anchor=(0.78, 0.5), frameon=True, fontsize=10, title="Legend", title_fontsize=10)
 
     date_fmt = mdates.DateFormatter("%b\n%Y")
     for ax in [ax1, ax2]:
@@ -286,6 +286,10 @@ for YEAR_INT in YEAR_LIST:
         ax.xaxis.set_major_formatter(date_fmt)
         ax.tick_params(axis="x", rotation=0)
         ax.tick_params(axis="both", labelsize=12)
+
+    fig.tight_layout()
+    fig.legend(handles=legend_handles, loc="upper center", bbox_to_anchor=(0.5, 0.0), ncol=6,
+               frameon=True, fontsize=12, handlelength=1.8, columnspacing=1.2)
 
     # No suptitle on the manuscript version -- the caption carries it.
     if (USGS_ID, YEAR, FORECAST_DATE) == FIG2_CASE:

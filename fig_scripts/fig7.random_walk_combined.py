@@ -27,6 +27,8 @@ import xarray as xr
 import matplotlib.pyplot as plt
 import matplotlib.patheffects as pe
 from matplotlib.gridspec import GridSpec
+from matplotlib.patches import FancyBboxPatch
+from matplotlib.transforms import Bbox
 from matplotlib.lines import Line2D
 from scipy.stats import binomtest
 
@@ -110,6 +112,7 @@ print(summary.T.to_string())
 
 # ---- Plot ----
 fig = plt.figure(figsize=(16, 11.5))
+fig.subplots_adjust(top=0.97)
 gs = GridSpec(2, 2, figure=fig, height_ratios=[1, 1.05], hspace=0.34, wspace=0.12)
 ax_ex = [fig.add_subplot(gs[0, 0]), fig.add_subplot(gs[0, 1])]
 axC = fig.add_subplot(gs[1, :])
@@ -177,10 +180,23 @@ handles2 = [plt.Rectangle((0, 0), 1, 1, color="gray", alpha=0.18, label="±2√N
                    label="outside range"),
             Line2D([], [], marker="o", ls="", markerfacecolor="white", markeredgecolor="gray", ms=8,
                    label="inside range")]
-fig.legend(handles=handles, loc="upper center", ncol=5, fontsize=17, frameon=False, bbox_to_anchor=(0.5, 0.995),
-           columnspacing=1.6, handlelength=2.0)
-fig.legend(handles=handles2, loc="upper center", ncol=3, fontsize=17, frameon=False, bbox_to_anchor=(0.5, 0.958),
-           columnspacing=1.6, handlelength=2.0)
+# Legend below panel C: Rodeo 1-5 on one row, the marker/envelope keys on a second
+# row, inside one shared box. Two frameless legends (so each row keeps its own
+# column widths) plus one frame drawn around both.
+fig.canvas.draw()
+renderer = fig.canvas.get_renderer()
+c_box = axC.get_tightbbox(renderer).transformed(fig.transFigure.inverted())
+c_pos = axC.get_position()
+x_mid = (c_pos.x0 + c_pos.x1) / 2
+leg_kw = dict(fontsize=17, frameon=False, columnspacing=1.6, handlelength=2.0, borderaxespad=0, borderpad=0.3)
+leg_top = fig.legend(handles=handles, loc="upper center", ncol=5, bbox_to_anchor=(x_mid, c_box.y0 - 0.03), **leg_kw)
+top_box = leg_top.get_window_extent(renderer).transformed(fig.transFigure.inverted())
+leg_bot = fig.legend(handles=handles2, loc="upper center", ncol=3, bbox_to_anchor=(x_mid, top_box.y0), **leg_kw)
+both = Bbox.union([top_box, leg_bot.get_window_extent(renderer).transformed(fig.transFigure.inverted())])
+pad = 0.006
+fig.patches.append(FancyBboxPatch((both.x0 - pad, both.y0 - pad), both.width + 2 * pad, both.height + 2 * pad,
+                                  boxstyle="round,pad=0,rounding_size=0.004", transform=fig.transFigure,
+                                  facecolor="white", edgecolor="0.8", lw=1.0, zorder=-1))
 
 fig_path = OUT_DIR / "fig7.random_walk_combined.png"
 fig.savefig(fig_path, dpi=300, bbox_inches="tight")
